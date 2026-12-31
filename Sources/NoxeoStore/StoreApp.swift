@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     let model = Model()
     private(set) var launchedAtLogin = false
     private var hasMenuBar: Bool { Settings.store.bool(forKey: Settings.menuBar) }
-    private var storeWindow: NSWindow? { NSApp.windows.first(where: Self.isStore) }
+    static var storeWindow: NSWindow? { NSApp.windows.first(where: Self.isStore) }
     private static func isStore(_ window: NSWindow) -> Bool { window.identifier?.rawValue.hasPrefix("store") == true }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -71,13 +71,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     func menuBarChanged(_ on: Bool) {
         guard !on else { return }
         if model.opensAtLogin { Task { await model.setOpensAtLogin(false) } }
-        if storeWindow?.isVisible != true { model.showWindow() }
+        if Self.storeWindow?.isVisible != true { model.showWindow() }
+    }
+
+    /// "Later" for the store's own update means: when the user quits it.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.storeUpdateIsReady else { return .terminateNow }
+        model.replaceStoreBeforeQuit()
+        return .terminateLater
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !hasMenuBar }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if storeWindow?.isVisible != true { model.showWindow() }
+        if Self.storeWindow?.isVisible != true { model.showWindow() }
         return false
     }
 
@@ -86,6 +93,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let content = response.notification.request.content
+        if content.categoryIdentifier == BackgroundCheck.restartCategory, let id = content.userInfo["id"] as? String,
+           let offer = model.offer(id) {
+            if response.actionIdentifier == BackgroundCheck.restartAction { return model.restart(offer) }
+            if response.actionIdentifier == BackgroundCheck.laterAction { return model.postpone(offer) }
+        }
         model.page = .updates
         model.showWindow()
     }
@@ -124,9 +137,17 @@ struct RootView: View {
         .onAppear { model.showWindow = { openWindow(id: "store"); NSApp.activate() } }
         .searchable(text: $model.query, placement: .sidebar, prompt: "Apps suchen")
         .onChange(of: model.query) { if !model.query.isEmpty { model.page = .discover } }
+        .alert(restartTitle, isPresented: .constant(model.restartOffer != nil), presenting: model.restartOffer) { offer in
+            Button("Neu starten") { model.restart(offer) }.disabled(!model.canRestart(offer))
+            Button("Später", role: .cancel) { model.postpone(offer) }
+        } message: { offer in
+            Text("Das Update auf \(offer.release?.version ?? "die neue Version") ist geladen und geprüft. Wenn du ablehnst, wird es installiert, sobald du \(offer.app.name) selbst beendest.")
+        }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
         } message: { Text(model.alert ?? "") }
     }
+
+    private var restartTitle: String { model.restartOffer.map { "\($0.app.name) jetzt neu starten?" } ?? "" }
 
     private var discoverEmpty: String {
         if !model.query.isEmpty { return "Keine App passt zu deiner Suche." }

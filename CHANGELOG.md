@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.2.1
+
+- Läuft eine App noch, bietet der Store nach dem Laden des Updates einen Neustart an. „Später“ installiert es, sobald du die App selbst beendest; das gilt auch für den Store
+- Die Hintergrundprüfung wird unter neuem Namen angemeldet. Bisher konnte macOS sie wegen einer veralteten Anmeldung sofort beenden
+
 ## 0.2.0
 
 - Neues App-Icon

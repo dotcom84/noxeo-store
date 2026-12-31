@@ -61,7 +61,7 @@ struct AppList: View {
         }
         .navigationTitle(title)
         .toolbar {
-            if notes, offers.count > 1 { Button("Alle aktualisieren") { model.installAll() } }
+            if notes, offers.count > 1 { Button("Alle aktualisieren") { offers.forEach(model.install) } }
         }
     }
 
@@ -79,14 +79,14 @@ struct ActionButton: View {
     var body: some View {
         Group {
             if model.stages[offer.id] == .waitingForQuit {
-                Button("App beenden") { model.quit(offer) }
+                Button("Neu starten") { model.restart(offer) }.buttonStyle(.borderedProminent).disabled(!model.canRestart(offer))
+                    .help(model.canRestart(offer) ? "" : "Erst müssen die laufenden Downloads fertig sein.")
             } else if model.stages[offer.id] == .replacing || model.stages[offer.id] == .verifying {
                 ProgressView().controlSize(.small)
             } else if model.stages[offer.id] != nil {
                 Button("Abbrechen") { model.cancel(offer) }
             } else if offer.hasUpdate {
                 Button("Aktualisieren") { model.install(offer) }.buttonStyle(.borderedProminent).disabled(model.isBlocked(offer))
-                    .help(Model.isStore(offer) ? "Der Store startet danach neu." : "")
             } else if Model.isStore(offer) {
                 Text("Aktuell").foregroundStyle(.secondary)
             } else if offer.installed != nil {
@@ -120,7 +120,7 @@ struct InstallProgress: View {
         switch stage {
         case .downloading(let part): "Lädt … \(Int(min(part, 1) * 100)) %"
         case .verifying: "Prüft Signatur und Notarisierung …"
-        case .waitingForQuit: "Wird installiert, sobald du \(offer.app.name) beendest."
+        case .waitingForQuit: "Bereit. Wird installiert, sobald du \(offer.app.name) neu startest oder beendest."
         case .replacing: "Installiert …"
         }
     }

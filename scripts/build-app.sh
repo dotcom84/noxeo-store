@@ -15,7 +15,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/
 cp "$(swift build -c "$configuration" --show-bin-path)/NoxeoStore" "$app/Contents/MacOS/"
 cp Support/Info.plist "$app/Contents/"
 cp Support/AppIcon.icns "$app/Contents/Resources/"
-sed "s/me\.stiffel\.noxeo\.store/$id/g" Support/me.stiffel.noxeo.store.check.plist > "$app/Contents/Library/LaunchAgents/$id.check.plist"
+for agent in background check; do  # "check" is only there so that BackgroundCheck.migrate can sign it off
+  sed "s/me\.stiffel\.noxeo\.store/$id/g" "Support/me.stiffel.noxeo.store.$agent.plist" > "$app/Contents/Library/LaunchAgents/$id.$agent.plist"
+done
 cp directory/repos.json "$app/Contents/Resources/"
 set_info() { if [[ -n "$2" ]]; then plutil -replace "$1" -string "$2" "$app/Contents/Info.plist"; fi; }
 set_info CFBundleIdentifier "$id"

@@ -43,7 +43,7 @@ struct EndToEnd {
         try await Task.sleep(for: .seconds(1))
         #expect(Installed.isRunning(update.id))
         let waited = Flag()
-        let result = try await installer.install(update, folder: folder) { if $0 == .waitingForQuit { waited.set() } }
+        let result = try await installer.install(update, folder: folder, report: { if $0 == .waitingForQuit { waited.set() } })
         #expect(waited.value)
         #expect(result.version == "2.0")
 
