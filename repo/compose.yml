@@ -1,0 +1,18 @@
+services:
+  repo:
+    build: .
+    restart: unless-stopped
+    environment:
+      REPO_NAME: Meine Apps
+      REPO_DESCRIPTION: Mac-Apps von mir
+      REPO_UPLOAD_TOKEN: ${REPO_UPLOAD_TOKEN:?openssl rand -hex 32}
+    volumes:
+      - data:/data # enthält den Signaturschlüssel: sichern!
+    ports:
+      - "127.0.0.1:8080:8080" # davor gehört ein Reverse Proxy mit HTTPS
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

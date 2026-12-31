@@ -1,0 +1,9 @@
+.build/
+dist/
+data/
+__pycache__/
+.DS_Store
+*.key
+*.p8
+*.p12
+.env

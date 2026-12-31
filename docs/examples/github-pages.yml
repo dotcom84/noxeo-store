@@ -1,0 +1,42 @@
+# Static app repo on GitHub Pages. Copy to .github/workflows/ of your app's repository.
+# Needs: Pages source "GitHub Actions", secret MACREPO_KEY, a release whose asset is the stapled App.zip.
+# STORE_REPO: owner/name of the noxeo Store repository, pin STORE_REF to a commit you reviewed.
+name: App-Repo
+on:
+  release:
+    types: [published]
+concurrency: app-repo
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+env:
+  STORE_REPO: dotcom84/noxeo-store
+  STORE_REF: main
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.STORE_REPO }}
+          ref: ${{ env.STORE_REF }}
+      - run: pip install -r repo/requirements.txt
+      - name: Repo aus den letzten drei Releases bauen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACREPO_KEY: ${{ secrets.MACREPO_KEY }}
+        run: |
+          python3 repo/macrepo.py init --name "Meine Apps"
+          gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases -L 3 --json tagName --jq 'reverse | .[].tagName' |
+          while read -r tag; do
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*.zip' -D "zips/$tag"
+            gh release view "$tag" -R "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+            for zip in "zips/$tag"/*.zip; do python3 repo/macrepo.py add "$zip" --notes "$(cat notes.md)"; done
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: data/public
+      - uses: actions/deploy-pages@v4

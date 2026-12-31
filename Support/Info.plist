@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>de</string>
+	<key>CFBundleDisplayName</key><string>noxeo Store</string>
+	<key>CFBundleExecutable</key><string>NoxeoStore</string>
+	<key>CFBundleIdentifier</key><string>me.stiffel.noxeo.store</string>
+	<key>CFBundleLocalizations</key><array><string>de</string></array>
+	<key>CFBundleName</key><string>noxeo Store</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key><string>26.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSLocalNetworkUsageDescription</key><string>Damit der Store Repos erreicht, die in deinem eigenen Netzwerk laufen.</string>
+	<key>StoreDirectoryURL</key><string>https://raw.githubusercontent.com/dotcom84/noxeo-store/main/directory/repos.json</string>
+</dict>
+</plist>

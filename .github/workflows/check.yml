@@ -1,0 +1,29 @@
+name: Prüfen
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: scripts/build-app.sh
+  repo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r repo/requirements.txt
+      - run: python repo/tests/test_macrepo.py
+      - run: python directory/check.py --online
+      - name: Container starten und abfragen
+        run: |
+          docker build -t macrepo repo
+          docker run -d --name repo --read-only --tmpfs /tmp -v macrepo:/data -e REPO_NAME=CI -p 127.0.0.1:8080:8080 macrepo
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8080/health && break; sleep 1; done
+          python repo/macrepo.py check http://127.0.0.1:8080 || { docker logs repo; exit 1; }
