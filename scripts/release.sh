@@ -26,7 +26,9 @@ if ((dry)); then
 else
   identity="${SIGN_IDENTITY:-Developer ID Application}"
   : "${NOTARY_PROFILE:?Name des notarytool-Profils im Schluesselbund angeben}"
-  security find-identity -v -p codesigning | grep -qF "$identity" || fail "Kein Zertifikat \"$identity\" im Schlüsselbund"
+  # No pipes into grep -q: it stops reading at the first match, which pipefail reports as a failure.
+  identities="$(security find-identity -v -p codesigning)"
+  grep -qF "$identity" <<<"$identities" || fail "Kein Zertifikat \"$identity\" im Schlüsselbund"
   [[ -z "$(git status --porcelain)" ]] || fail "Es gibt offene Änderungen"
   git fetch -q origin main
   [[ "$commit" == "$(git rev-parse origin/main)" ]] || fail "HEAD ist nicht der Stand von origin/main"
@@ -41,7 +43,8 @@ zip="dist/noxeo-Store-$version.zip"
 pack() { rm -f "$zip"; ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"; }
 pack
 if ((!dry)); then
-  codesign -dvv "$app" 2>&1 | grep -q "^Authority=Developer ID Application" || fail "Nicht mit Developer ID signiert"
+  signature="$(codesign -dvv "$app" 2>&1)"
+  grep -q "^Authority=Developer ID Application" <<<"$signature" || fail "Nicht mit Developer ID signiert"
   answer="$(xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait --timeout 30m --output-format json)"
   [[ "$(plutil -extract status raw -o - - <<<"$answer")" == Accepted ]] || fail "Notarisierung abgelehnt: $answer"
   xcrun stapler staple "$app"
