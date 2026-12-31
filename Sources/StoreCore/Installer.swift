@@ -14,9 +14,11 @@ public struct Installer: Sendable {
     }
 
     /// Downloads, verifies everything, waits until the app has quit and swaps it in one step.
+    /// `replacingSelf`: the running store swaps its own bundle; the caller restarts it afterwards.
     /// Until that step the installed version is untouched. Cancelling is safe at any point before it.
     @discardableResult
     public func install(_ offer: Offer, folder: URL = URL(filePath: "/Applications"),
+                        replacingSelf: Bool = false,
                         report: @escaping @Sendable (Stage) -> Void = { _ in }) async throws -> Installed {
         guard let release = offer.release else {
             try offer.app.latest?.checkSystem()
@@ -42,7 +44,7 @@ public struct Installer: Sendable {
         try Verifier.checkCode(new, bundleIdentifier: offer.id,
                                team: offer.app.team, signing: signing)
 
-        while Installed.isRunning(offer.id) {
+        while !replacingSelf, Installed.isRunning(offer.id) {
             report(.waitingForQuit)
             try await Task.sleep(for: .seconds(1))
         }

@@ -13,6 +13,7 @@ final class Model {
     var query = ""
     private(set) var repos: [Repo] = []
     private(set) var offers: [Offer] = []
+    private(set) var store: Offer?
     private(set) var indexes: [String: RepoIndex] = [:]
     private(set) var problems: [String: any Error] = [:]
     private(set) var stages: [String: Stage] = [:]
@@ -23,11 +24,22 @@ final class Model {
     private(set) var lastCheck: Date?
     private(set) var background = BackgroundCheck.service.status
     private(set) var notificationsDenied = false
+    private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
     var alert: String?
-    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored let client = Client()
+    /// Opens the main window; set by whichever view exists first.
+    @ObservationIgnored var showWindow: () -> Void = {}
+    /// Opened from Downloads or a disk image: background check and self-update cannot work from there.
+    let misplaced = SelfUpdate.own(Bundle.main.bundleURL, identifier: Settings.identifier) == nil
 
-    var updates: [Offer] { offers.filter(\.hasUpdate) }
+    var updates: [Offer] { ([store].compactMap(\.self) + offers).filter(\.hasUpdate) }
+    func offer(_ id: String) -> Offer? { store?.id == id ? store : offers.first { $0.id == id } }
+    static func isStore(_ offer: Offer) -> Bool { offer.id == Settings.identifier }
+    /// The store restarts after its own update, so nothing else may be running then, and nothing may start.
+    func isBlocked(_ offer: Offer) -> Bool {
+        Self.isStore(offer) ? tasks.keys.contains { $0 != offer.id } : tasks[Settings.identifier] != nil
+    }
     var visible: [Offer] {
         query.isEmpty ? offers : offers.filter { "\($0.app.name) \($0.app.summary ?? "")".localizedStandardContains(query) }
     }
@@ -39,6 +51,15 @@ final class Model {
         async let list: Void = loadDirectory()
         await refresh()
         await list
+        // Keeps the menu bar current. The background check may have run in the meantime, or the interval has passed.
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(600))
+            let last = Settings.store.object(forKey: Settings.lastCheck) as? Date
+            let due = Schedule(hours: Settings.store.integer(forKey: Settings.intervalHours)).isDue(last: last)
+            guard due || last != lastCheck else { continue }
+            await refresh()
+            if due { await BackgroundCheck.announce(updates) }
+        }
     }
 
     func refresh() async {
@@ -47,7 +68,8 @@ final class Model {
         defer { refreshing = false }
         let result = await Refresh.run(repos, client: client)
         (offers, problems, indexes) = (result.offers, result.problems, result.indexes)
-        if !result.indexes.isEmpty {
+        store = result.store ?? store
+        if !result.indexes.isEmpty || result.store != nil {
             lastCheck = .now
             Settings.store.set(lastCheck, forKey: Settings.lastCheck)
         }
@@ -104,14 +126,15 @@ final class Model {
     // MARK: Apps
 
     func install(_ offer: Offer) {
-        guard tasks[offer.id] == nil else { return }
+        guard tasks[offer.id] == nil, !isBlocked(offer) else { return }
         failures[offer.id] = nil
         stages[offer.id] = .downloading(0)
         tasks[offer.id] = Task {
             do {
-                try await Installer(client: client).install(offer) { stage in
+                try await installer(offer).install(offer, replacingSelf: Self.isStore(offer)) { stage in
                     Task { @MainActor in if self.tasks[offer.id] != nil { self.stages[offer.id] = stage } }
                 }
+                if Self.isStore(offer) { return try restart() }
                 Settings.set(offer.repo.key, for: offer.id, in: Settings.origins)
             } catch is CancellationError {
             } catch { failures[offer.id] = error.localizedDescription }
@@ -119,6 +142,29 @@ final class Model {
             stages[offer.id] = nil
             await refresh()
         }
+    }
+
+    /// The store itself comes last, on its own.
+    func installAll() {
+        let apps = updates.filter { !Self.isStore($0) }
+        (apps.isEmpty ? updates : apps).forEach(install)
+    }
+
+    private func installer(_ offer: Offer) -> Installer {
+        #if DEBUG
+        if Self.isStore(offer) { return Installer(client: client, signing: .development) }
+        #endif
+        return Installer(client: client)
+    }
+
+    /// The new bundle is in place; a small helper opens it once this process is gone.
+    private func restart() throws {
+        let helper = Process()
+        helper.executableURL = URL(filePath: "/bin/sh")
+        helper.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh",
+                            "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundlePath]
+        try helper.run()
+        NSApp.terminate(nil)
     }
 
     func cancel(_ offer: Offer) { tasks[offer.id]?.cancel() }
@@ -146,11 +192,20 @@ final class Model {
         }
     }
 
-    // MARK: Background check
+    // MARK: Menu bar and background check
+
+    func setOpensAtLogin(_ on: Bool) async {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+        } catch { alert = error.localizedDescription }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
+        if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
 
     /// Both can change in System Settings while the store is open.
     func updatePermissions() async {
         background = BackgroundCheck.service.status
+        opensAtLogin = SMAppService.mainApp.status == .enabled
         notificationsDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 

@@ -4,41 +4,96 @@ import UserNotifications
 
 struct StoreApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage(Settings.menuBar) private var menuBar = true
+    /// With the menu bar icon its label opens the window, except after login.
+    private let opensQuietly: Bool
 
-    init() { Settings.register() }
+    init() {
+        Settings.register()
+        opensQuietly = Settings.store.bool(forKey: Settings.menuBar)
+    }
 
     var body: some Scene {
         Window("noxeo Store", id: "store") {
             RootView().environment(delegate.model).frame(minWidth: 760, minHeight: 520)
         }
         .defaultSize(width: 1080, height: 740)
+        .defaultLaunchBehavior(opensQuietly ? .suppressed : .automatic)
+        .restorationBehavior(.disabled)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Nach Updates suchen") { Task { await delegate.model.refresh() } }.keyboardShortcut("r")
             }
         }
         SwiftUI.Settings { SettingsView().environment(delegate.model) }
+        MenuBarExtra(isInserted: $menuBar) {
+            MenuBarView().environment(delegate.model)
+        } label: {
+            MenuBarLabel(openOnLaunch: opensQuietly && !delegate.launchedAtLogin).environment(delegate.model)
+        }
+        .menuBarExtraStyle(.window)
+        .onChange(of: menuBar) { delegate.menuBarChanged(menuBar) }
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     let model = Model()
+    private(set) var launchedAtLogin = false
+    private var hasMenuBar: Bool { Settings.store.bool(forKey: Settings.menuBar) }
+    private var storeWindow: NSWindow? { NSApp.windows.first(where: Self.isStore) }
+    private static func isStore(_ window: NSWindow) -> Bool { window.identifier?.rawValue.hasPrefix("store") == true }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if launchedAtLogin, hasMenuBar { NSApp.setActivationPolicy(.accessory) }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // Dock icon only while the window is open.
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowOpened), name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.addObserver(self, selector: #selector(windowClosed), name: NSWindow.willCloseNotification, object: nil)
         Task { await model.start() }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    @objc private func windowOpened(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, Self.isStore(window) { NSApp.setActivationPolicy(.regular) }
+    }
+    @objc private func windowClosed(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, Self.isStore(window), hasMenuBar { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    /// Without icon and window nothing would be left to reach the app.
+    func menuBarChanged(_ on: Bool) {
+        guard !on else { return }
+        if model.opensAtLogin { Task { await model.setOpensAtLogin(false) } }
+        if storeWindow?.isVisible != true { model.showWindow() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !hasMenuBar }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if storeWindow?.isVisible != true { model.showWindow() }
+        return false
+    }
+
+    /// Checks made by the running store are announced as well.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         model.page = .updates
+        model.showWindow()
     }
 }
 
 struct RootView: View {
     @Environment(Model.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -66,6 +121,7 @@ struct RootView: View {
             }
             .id(model.page)
         }
+        .onAppear { model.showWindow = { openWindow(id: "store"); NSApp.activate() } }
         .searchable(text: $model.query, placement: .sidebar, prompt: "Apps suchen")
         .onChange(of: model.query) { if !model.query.isEmpty { model.page = .discover } }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
@@ -79,6 +135,10 @@ struct RootView: View {
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if model.misplaced {
+                Label("Zieh den Store in „Programme“, damit er sich aktualisieren und im Hintergrund prüfen kann.",
+                      systemImage: "exclamationmark.triangle").padding(.bottom, 6)
+            }
             Text(model.background == .enabled ? "Prüft im Hintergrund" : "Hintergrundprüfung aus").fontWeight(.semibold)
             if let last = model.lastCheck {
                 Text("Zuletzt geprüft: \(last, format: .relative(presentation: .named))").foregroundStyle(.secondary)
@@ -95,6 +155,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(Settings.intervalHours) private var hours = 4
     @AppStorage(Settings.notify) private var notify = true
+    @AppStorage(Settings.menuBar) private var menuBar = true
 
     var body: some View {
         Form {
@@ -103,6 +164,13 @@ struct SettingsView: View {
                 Text(model.background == .requiresApproval ? "Wartet auf deine Freigabe unter Systemeinstellungen › Anmeldeobjekte."
                      : "Auch wenn der Store nicht geöffnet ist.")
             }
+            Toggle(isOn: $menuBar) {
+                Text("In der Menüleiste anzeigen")
+                Text("Der Store läuft dort weiter, wenn du das Fenster schließt.")
+            }
+            Toggle("Beim Anmelden in der Menüleiste starten",
+                   isOn: Binding(get: { model.opensAtLogin }, set: { on in Task { await model.setOpensAtLogin(on) } }))
+                .disabled(!menuBar || model.misplaced)
             Picker("Prüfen alle", selection: $hours) {
                 Text("1 Stunde").tag(1); Text("4 Stunden").tag(4); Text("24 Stunden").tag(24)
             }

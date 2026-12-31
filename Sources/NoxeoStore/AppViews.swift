@@ -5,8 +5,14 @@ struct AppIcon: View {
     let offer: Offer
     var size: CGFloat = 56
     var body: some View {
-        AsyncImage(url: offer.app.icon.flatMap(offer.resolve)) { $0.resizable().scaledToFit() } placeholder: {
-            Image(systemName: "app.dashed").resizable().scaledToFit().foregroundStyle(.tertiary)
+        Group {
+            if Model.isStore(offer) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit()
+            } else {
+                AsyncImage(url: offer.app.icon.flatMap(offer.resolve)) { $0.resizable().scaledToFit() } placeholder: {
+                    Image(systemName: "app.dashed").resizable().scaledToFit().foregroundStyle(.tertiary)
+                }
+            }
         }
         .frame(width: size, height: size).clipShape(.rect(cornerRadius: size * 0.23)).accessibilityHidden(true)
     }
@@ -55,7 +61,7 @@ struct AppList: View {
         }
         .navigationTitle(title)
         .toolbar {
-            if notes, offers.count > 1 { Button("Alle aktualisieren") { offers.forEach(model.install) } }
+            if notes, offers.count > 1 { Button("Alle aktualisieren") { model.installAll() } }
         }
     }
 
@@ -79,11 +85,14 @@ struct ActionButton: View {
             } else if model.stages[offer.id] != nil {
                 Button("Abbrechen") { model.cancel(offer) }
             } else if offer.hasUpdate {
-                Button("Aktualisieren") { model.install(offer) }.buttonStyle(.borderedProminent)
+                Button("Aktualisieren") { model.install(offer) }.buttonStyle(.borderedProminent).disabled(model.isBlocked(offer))
+                    .help(Model.isStore(offer) ? "Der Store startet danach neu." : "")
+            } else if Model.isStore(offer) {
+                Text("Aktuell").foregroundStyle(.secondary)
             } else if offer.installed != nil {
                 Button("Öffnen") { model.open(offer) }
             } else {
-                Button("Installieren") { model.install(offer) }.buttonStyle(.borderedProminent).disabled(offer.release == nil)
+                Button("Installieren") { model.install(offer) }.buttonStyle(.borderedProminent).disabled(offer.release == nil || model.isBlocked(offer))
             }
         }
         .buttonBorderShape(.capsule).controlSize(.large)
@@ -122,7 +131,7 @@ struct DetailView: View {
     let id: String
 
     var body: some View {
-        if let offer = model.offers.first(where: { $0.id == id }) {
+        if let offer = model.offer(id) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(spacing: 24) {

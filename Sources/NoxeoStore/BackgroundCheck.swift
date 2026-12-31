@@ -5,18 +5,18 @@ import UserNotifications
 
 /// Runs in a short-lived process started by launchd, whether or not the store is open.
 enum BackgroundCheck {
-    static var service: SMAppService { .agent(plistName: "me.stiffel.noxeo.store.check.plist") }
+    static var service: SMAppService { .agent(plistName: Settings.identifier + ".check.plist") }
 
     static func run() async {
         Settings.register()
         let schedule = Schedule(hours: Settings.store.integer(forKey: Settings.intervalHours))
         guard schedule.isDue(last: Settings.store.object(forKey: Settings.lastCheck) as? Date),
-              let repos = try? Settings.repoList.load(), !repos.isEmpty else { return }
+              let repos = try? Settings.repoList.load() else { return }
         let refresh = await Refresh.run(repos)
         // Offline: do not count this as a check, try again at the next wake-up.
-        guard !refresh.indexes.isEmpty else { return }
+        guard !refresh.indexes.isEmpty || refresh.store != nil else { return }
         Settings.store.set(Date.now, forKey: Settings.lastCheck)
-        await announce(refresh.offers)
+        await announce(refresh.updates)
     }
 
     static func announce(_ offers: [Offer]) async {

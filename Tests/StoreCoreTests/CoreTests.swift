@@ -107,3 +107,18 @@ private func installed(_ version: String, _ build: String, team: String? = "ABCD
     try list.save([repo("a"), repo("b")])
     #expect(try list.load().map(\.name) == ["a", "b"])
 }
+
+@Test func selfUpdate() throws {
+    let source = URL(string: "https://github.com/x/y/releases/latest/download/update.json")!
+    let own = installed("1.0", "1")
+    let offer = { (app: RepoApp, own: Installed) in
+        try SelfUpdate.offer(JSONEncoder().encode(app), from: source, own: own, identifier: "org.example.app")
+    }
+    #expect(try offer(app(), own).hasUpdate)
+    #expect(try !offer(app(), installed("2.0", "2")).hasUpdate)
+    #expect(throws: StoreError.wrongApp("org.example.other")) { try offer(app("org.example.other"), own) }
+    #expect(throws: StoreError.otherDeveloper) { try offer(app(team: "ZZZZZ99999"), own) }
+    #expect(throws: StoreError.otherDeveloper) { try offer(app(), installed("1.0", "1", team: nil)) }
+    // Only from an install folder; macOS runs a freshly downloaded copy from a read-only place.
+    #expect(SelfUpdate.own(URL(filePath: "/private/tmp/AppTranslocation/x/d/noxeo Store.app"), identifier: "org.example.app") == nil)
+}

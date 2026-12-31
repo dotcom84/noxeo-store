@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds, signs, notarizes and publishes noxeo Store as a GitHub release. Run it on the Mac that holds the
-# "Developer ID Application" certificate. The version comes from Support/Info.plist.
+# "Developer ID Application" certificate. The version comes from Support/Info.plist, the notes from CHANGELOG.md.
+# Installed stores read update.json to update themselves.
 #
 #   scripts/release.sh             # tag v<version> and a public release with ZIP and checksum
 #   scripts/release.sh --dry-run   # only build and pack, ad hoc signed; publishes nothing
@@ -20,6 +21,8 @@ version="$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Version $version hat nicht die Form 1.2.3"
 tag="v$version"
 commit="$(git rev-parse HEAD)"
+notes="$(awk -v head="## $version" '$0 == head {on=1; next} /^## / {on=0} on' CHANGELOG.md)"
+[[ -n "${notes//[[:space:]]/}" ]] || fail "In CHANGELOG.md fehlt der Abschnitt \"## $version\""
 
 if ((dry)); then
   identity=-
@@ -52,5 +55,9 @@ if ((!dry)); then
   pack   # again, now with the notarization ticket inside
 fi
 (cd dist && shasum -a 256 "$(basename "$zip")" | tee "$(basename "$zip").sha256")
+team="$(codesign -dvv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+if ((dry)); then team=DRYRUN0000; fi
+python3 scripts/update-info.py "$app" "$zip" \
+  "https://github.com/dotcom84/noxeo-store/releases/download/$tag/$(basename "$zip")" "$team" "$notes" > dist/update.json
 if ((dry)); then echo "Probelauf, nichts veröffentlicht: $zip"; exit; fi
-gh release create "$tag" "$zip" "$zip.sha256" --target "$commit" --title "noxeo Store $version" --generate-notes
+gh release create "$tag" "$zip" "$zip.sha256" dist/update.json --target "$commit" --title "noxeo Store $version" --notes "$notes"

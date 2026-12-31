@@ -17,6 +17,8 @@ notarisiert.
   beim Tippen und zeigt Name, Apps und Fingerabdruck.
 - **Prüfung im Hintergrund:** auch wenn der Store geschlossen ist. launchd startet dafür kurz einen Prozess, der sich
   wieder beendet.
+- **Menüleiste:** Symbol mit der Zahl offener Updates, auf Wunsch gleich nach dem Anmelden.
+- **Aktualisiert sich selbst:** neue Versionen kommen aus den Releases dieses Projekts, geprüft wie jede andere App.
 - **Sichere Updates:** Die alte Version bleibt unverändert, bis die neue vollständig geprüft ist. Läuft die App noch, wartet
   das Update, bis du sie beendest.
 
@@ -56,14 +58,16 @@ scripts/e2e.sh                             # installiert und aktualisiert eine e
 
 ### Version veröffentlichen
 
-1. `CFBundleShortVersionString` und `CFBundleVersion` in `Support/Info.plist` erhöhen und nach `main` bringen.
+1. `CFBundleShortVersionString` und `CFBundleVersion` in `Support/Info.plist` erhöhen, in `CHANGELOG.md` einen Abschnitt
+   `## <Version>` ergänzen und beides nach `main` bringen.
 2. Auf dem Mac mit dem Zertifikat „Developer ID Application“ und angemeldetem `gh`:
 
 ```bash
 NOTARY_PROFILE=<profil> scripts/release.sh
 ```
 
-Das Skript baut, signiert, notarisiert und legt das Release mit ZIP und Prüfsumme an. `--dry-run` baut und packt nur.
+Das Skript baut, signiert, notarisiert und legt das Release mit ZIP, Prüfsumme und `update.json` an. Aus dieser Datei
+erfahren installierte Stores von der neuen Version. `--dry-run` baut und packt nur.
 
 `scripts/e2e.sh` braucht ein Zertifikat „Apple Development“ im Schlüsselbund.
 
