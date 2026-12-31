@@ -3,7 +3,15 @@
 Ein App-Store für macOS mit offenen Repos, nach dem Vorbild von F-Droid: Apps finden, installieren und aktuell halten.
 Jeder kann ein eigenes Repo betreiben.
 
-> Früher Entwicklungsstand, es gibt noch keine fertige Version zum Herunterladen.
+## Installieren
+
+Fertige Versionen liegen unter [Releases](https://github.com/dotcom84/noxeo-store/releases): ZIP laden, entpacken und
+„noxeo Store“ in den Ordner „Programme“ ziehen. Benötigt macOS 26. Die App ist mit Developer ID signiert und von Apple
+notarisiert.
+
+> Früher Entwicklungsstand. Ist die Liste der Releases leer, gibt es noch keine fertige Version.
+
+## Was er kann
 
 - **Mehrere Repos:** aus dem [Verzeichnis](directory/repos.json) wählen oder eine Adresse eingeben. Der Store prüft sie schon
   beim Tippen und zeigt Name, Apps und Fingerabdruck.
@@ -45,6 +53,17 @@ python3 -m pip install -r repo/requirements.txt && python3 repo/tests/test_macre
 CONFIGURATION=debug scripts/build-app.sh   # dist/noxeo Store.app, erlaubt Repos auf http://127.0.0.1
 scripts/e2e.sh                             # installiert und aktualisiert eine echte Test-App
 ```
+
+### Version veröffentlichen
+
+1. `CFBundleShortVersionString` und `CFBundleVersion` in `Support/Info.plist` erhöhen und nach `main` bringen.
+2. Auf dem Mac mit dem Zertifikat „Developer ID Application“ und angemeldetem `gh`:
+
+```bash
+NOTARY_PROFILE=<profil> scripts/release.sh
+```
+
+Das Skript baut, signiert, notarisiert und legt das Release mit ZIP und Prüfsumme an. `--dry-run` baut und packt nur.
 
 `scripts/e2e.sh` braucht ein Zertifikat „Apple Development“ im Schlüsselbund.
 

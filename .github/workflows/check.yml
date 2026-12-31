@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test
-      - run: scripts/build-app.sh
+      - run: scripts/release.sh --dry-run
   repo:
     runs-on: ubuntu-latest
     steps:
