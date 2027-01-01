@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.2.2
+
+- Das Fenster in der Menüleiste ist neu gestaltet: Es zeigt den Stand auf einen Blick, Updates mit ihren Neuerungen und alle installierten Apps, die sich dort direkt öffnen lassen
+- „Alle aktualisieren“, die nächste Prüfung, Hinweise auf nicht erreichbare Repos und der Weg zu den Einstellungen sind jetzt ebenfalls dort
+
 ## 0.2.1
 
 - Läuft eine App noch, bietet der Store nach dem Laden des Updates einen Neustart an. „Später“ installiert es, sobald du die App selbst beendest; das gilt auch für den Store

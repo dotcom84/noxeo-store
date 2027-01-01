@@ -17,7 +17,7 @@ notarisiert.
   beim Tippen und zeigt Name, Apps und Fingerabdruck.
 - **Prüfung im Hintergrund:** auch wenn der Store geschlossen ist. launchd startet dafür kurz einen Prozess, der sich
   wieder beendet.
-- **Menüleiste:** Symbol mit der Zahl offener Updates, auf Wunsch gleich nach dem Anmelden.
+- **Menüleiste:** Symbol mit der Zahl offener Updates, auf Wunsch gleich nach dem Anmelden. Ein Klick zeigt Updates mit ihren Neuerungen und öffnet installierte Apps.
 - **Aktualisiert sich selbst:** neue Versionen kommen aus den Releases dieses Projekts, geprüft wie jede andere App.
 - **Sichere Updates:** Die alte Version bleibt unverändert, bis die neue vollständig geprüft ist. Läuft die App noch, wartet
   das Update, bis du sie beendest.

@@ -75,6 +75,7 @@ struct AppList: View {
 struct ActionButton: View {
     @Environment(Model.self) private var model
     let offer: Offer
+    var size: ControlSize = .large
 
     var body: some View {
         Group {
@@ -95,7 +96,7 @@ struct ActionButton: View {
                 Button("Installieren") { model.install(offer) }.buttonStyle(.borderedProminent).disabled(offer.release == nil || model.isBlocked(offer))
             }
         }
-        .buttonBorderShape(.capsule).controlSize(.large)
+        .buttonBorderShape(.capsule).controlSize(size)
     }
 }
 
@@ -118,7 +119,8 @@ struct InstallProgress: View {
 
     private func label(_ stage: Stage) -> String {
         switch stage {
-        case .downloading(let part): "Lädt … \(Int(min(part, 1) * 100)) %"
+        case .downloading(let part):
+            "Lädt … \(Int(min(part, 1) * 100)) %" + (offer.release.map { " von \($0.size.formatted(.byteCount(style: .file)))" } ?? "")
         case .verifying: "Prüft Signatur und Notarisierung …"
         case .waitingForQuit: "Bereit. Wird installiert, sobald du \(offer.app.name) neu startest oder beendest."
         case .replacing: "Installiert …"
